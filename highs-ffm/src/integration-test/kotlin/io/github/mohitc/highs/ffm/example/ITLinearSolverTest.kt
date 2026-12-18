@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.math.abs
 
 class ITLinearSolverTest {
   private val log = KotlinLogging.logger(this.javaClass.simpleName)
@@ -51,7 +52,7 @@ class ITLinearSolverTest {
       assertEquals(HIGHSStatus.OK, gotStatus, "changeObjectiveOffset($wantOffset) want OK got $gotStatus")
 
       val gotOffset = highsProblem.getObjectiveOffset()
-      assertTrue(Math.abs(wantOffset - gotOffset!!) < 0.001, "getObjectOffset() want $wantOffset got $gotOffset")
+      assertTrue(abs(wantOffset - gotOffset!!) < 0.0001, "getObjectOffset() want $wantOffset got $gotOffset")
     }
   }
 
@@ -261,7 +262,52 @@ class ITLinearSolverTest {
               Pair(0, Bounds(primal = 3.0, dual = 0.0)),
             ),
         )
-      assertEquals(wantResult, gotResult, "getSolution() want $wantResult got $gotResult")
+
+      val boundComparator =
+        object : Comparator<Map<Int, Bounds>> {
+          override fun compare(
+            o1: Map<Int, Bounds>?,
+            o2: Map<Int, Bounds>?,
+          ): Int {
+            if (o1 == null && o2 == null) {
+              return 0
+            } else if (o1 == null || o2 == null) {
+              return -1
+            }
+            if (o1.keys.size != o2.keys.size) {
+              return -1
+            }
+            o1.entries.forEach { entry ->
+              val otherVal = o2[entry.key] ?: return -1
+              if ((abs(otherVal.primal - entry.value.primal) >= 0.0001) ||
+                abs(otherVal.dual - entry.value.dual) >= 0.0001
+              ) {
+                return -1
+              }
+            }
+            return 0
+          }
+        }
+
+      val resultComparator =
+        object : Comparator<Result> {
+          override fun compare(
+            o1: Result?,
+            o2: Result?,
+          ): Int {
+            if (o1 == null && o2 == null) {
+              return 0
+            } else if (o1 == null || o2 == null) {
+              return -1
+            }
+            if (boundComparator.compare(o1.cols, o2.cols) != 0 || boundComparator.compare(o1.rows, o2.rows) != 0) {
+              return -1
+            }
+            return 0
+          }
+        }
+
+      assertEquals(0, resultComparator.compare(wantResult, gotResult), "getSolution() want $wantResult got $gotResult")
 
       log.info { "Cleaning up Highs Problem" }
     }
